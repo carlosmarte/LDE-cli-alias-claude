@@ -1,65 +1,160 @@
 # LDE-cli-alias-claude
 
-Shell shortcuts for Claude Code, with a consistent Fable model profile and session/workflow commands. The shortcuts live in [`claude.sh`](claude.sh) and work in Bash and Zsh.
+Shell aliases around the Claude Code CLI so common launch modes are a few keystrokes: continue,
+resume, plan, bypass permissions, worktrees, background sessions, and a Fable autonomous profile.
+Everything lives in a single file, [`claude.sh`](claude.sh), and works in zsh and bash.
+
+## Naming matrix
+
+Shortcuts start with `cl` (default model) or `fable` (Fable profile). Suffixes combine, for
+example `fableyc` is Fable + YOLO + continue.
+
+| Suffix | Flag |
+|---|---|
+| `c` | `--continue` (most recent session in the current directory) |
+| `r` | `--resume` (session id, or the interactive picker / search) |
+| `p` | `--permission-mode plan` |
+| `d` | `--debug` |
+| `y` | `--permission-mode bypassPermissions` (YOLO) |
+| `w` | `--worktree --tmux` (isolated git worktree) |
+
+## Quick reference
+
+| Shortcut | Mode / Model | Permissions | Session behavior |
+|---|---|---|---|
+| `cl` / `clc` / `clr` | Default | Standard | Fresh / continue / resume picker |
+| `clp` / `cle` | Default | `plan` / `acceptEdits` | Fresh interactive |
+| `cld` | Default + `-d` | Standard | Fresh with debug logging (`cld hooks,mcp` filters categories) |
+| `cldy` / `cldyc` / `cldyr` | Default | `bypassPermissions` | Fresh / continue / resume picker |
+| `fable` / `fablec` / `fabler` | `fable` + prompt | Standard | Fresh / continue / resume picker |
+| `fablep` | `fable` + prompt (`xhigh`) | `plan` | High-effort architecture and planning |
+| `fabley` / `fableyc` / `fableyr` | `fable` + prompt | `bypassPermissions` | Fresh / continue / resume picker |
+| `fableyw` | `fable` + prompt | `bypassPermissions` | Isolated `--worktree` + `--tmux` pane |
+| `fablebg "task..."` | `fable` + prompt | `bypassPermissions` | Detached `--bg` background session |
+| `clq "question"` | `-p` | Non-interactive | Ephemeral one-shot answer |
+
+Plain `fable`, `fablec`, `fabler` and `fablep` keep permission prompts. The `y` shortcuts,
+`fablebg` and `fablesc` bypass them.
+
+## Aliases
+
+`claude` below stands for `$CLAUDE_BIN`, and `<fable>` stands for
+`--model fable --append-system-prompt-file "$FABLE_PROMPT" --system-prompt-snapshot off`.
+
+| Alias | Runs | What it does |
+|---|---|---|
+| `cl` | `claude` | Starts a fresh session. |
+| `clc` | `claude -c` | Continues the most recent session in the current directory. |
+| `clr` | `claude -r` | Resumes a session by id, or opens the picker. |
+| `clp` | `claude --permission-mode plan` | Fresh session in plan mode. |
+| `cle` | `claude --permission-mode acceptEdits` | Fresh session with file edits auto-accepted. |
+| `cld` | `claude -d` | Fresh session with debug logging. |
+| `cldy` | `claude --permission-mode bypassPermissions` | Fresh session with permission prompts bypassed. |
+| `cldyc` | `claude --permission-mode bypassPermissions -c` | Continue, permissions bypassed. |
+| `cldyr` | `claude --permission-mode bypassPermissions -r` | Resume, permissions bypassed. |
+| `fable` | `claude <fable>` | Fresh Fable session. |
+| `fablec` | `claude <fable> -c` | Continue with the Fable profile. |
+| `fabler` | `claude <fable> -r` | Resume with the Fable profile. |
+| `fablep` | `claude <fable> --permission-mode plan --effort xhigh` | Fable in plan mode at `xhigh` effort. |
+| `fabley` | `claude <fable> --permission-mode bypassPermissions` | Fresh Fable session, permissions bypassed. |
+| `fableyc` | `claude <fable> --permission-mode bypassPermissions -c` | Continue, Fable, permissions bypassed. |
+| `fableyr` | `claude <fable> --permission-mode bypassPermissions -r` | Resume, Fable, permissions bypassed. |
+| `clw` | `claude -w --tmux` | Fresh session in a git worktree and a tmux / iTerm2 pane. |
+| `fableyw` | `claude <fable> --permission-mode bypassPermissions -w --tmux` | The same, with Fable and permissions bypassed. |
+| `fablebg` | `claude <fable> --permission-mode bypassPermissions --bg` | Starts a detached background session and prints its id. |
+| `clls` | `claude agents` | Lists background sessions. |
+| `clat` | `claude attach` | Attaches to a background session by id or name. |
+| `cllog` | `claude logs` | Prints a background session's recent output. |
+| `clstop` | `claude stop` | Stops a background session. |
+| `clsafe` | `claude --safe-mode` | Starts with all customizations disabled, for troubleshooting. |
+| `clro` | `claude --restricted` | Starts without the command-running tools. |
+| `clpr` | `claude --from-pr` | Resumes a session linked to a pull request. |
+| `clrev` | `claude ultrareview` | Runs a cloud multi-agent code review. This is billed. |
+
+## Functions
+
+| Function | What it does |
+|---|---|
+| `clsc` | Continues the most recent session in the current directory, or starts fresh if that fails. |
+| `fablesc` | The same, with Fable and permissions bypassed. |
+| `clq "question"` | One-shot headless answer that saves no session. Adds `--bare` when `ANTHROPIC_API_KEY` is set, because bare mode cannot use a normal Claude login. |
+| `clfork` | Forks the most recent session into a new one and leaves the original untouched. |
+
+`clsc` and `fablesc` hide error output from the continue attempt, and they start a fresh session
+whenever the continued one exits with an error, not only when there was nothing to continue.
+
+## Configuration
+
+Set either variable before the file is sourced to override it.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `CLAUDE_BIN` | `$HOME/.local/bin/claude` if it exists, otherwise `claude` from `PATH` | The Claude Code executable. |
+| `FABLE_PROMPT` | `$HOME/.agents/prompts/claude/fable-autonomous_execution_mode.md` | Prompt file appended to Claude Code's system prompt by every `fable*` shortcut. |
+
+The `fable*` shortcuts fail until the `FABLE_PROMPT` file exists. The file is appended with
+`--append-system-prompt-file`, so it layers on top of Claude Code's own system prompt instead of
+replacing it, and `--system-prompt-snapshot off` makes edits to it apply on the next continue or
+resume. Paths containing spaces are supported.
 
 ## Install
 
-Install the file in a shared location:
+The aliases are sourced from `~/.zshrc`. The recommended location for the file is
+`/Users/Shared/LDE/cli-aliases/claude.sh` so it is shared across users on the machine, but any
+path works.
 
 ```sh
 mkdir -p /Users/Shared/LDE/cli-aliases
 curl -fsSL https://raw.githubusercontent.com/carlosmarte/LDE-cli-alias-claude/main/claude.sh \
   -o /Users/Shared/LDE/cli-aliases/claude.sh
+
+# add once to ~/.zshrc
+cat >> ~/.zshrc <<'ZSH'
+
+# LDE-cli-alias-claude aliases
+[ -f /Users/Shared/LDE/cli-aliases/claude.sh ] && source /Users/Shared/LDE/cli-aliases/claude.sh
+ZSH
+
+source ~/.zshrc
 ```
 
-Add the matching source line to `~/.zshrc` or `~/.bashrc`:
+Skip the `~/.zshrc` step if it already loads every `*.sh` file in that directory.
+
+Or, if you have this repo cloned, source it straight from the checkout:
 
 ```sh
-source /Users/Shared/LDE/cli-aliases/claude.sh
+echo 'source /path/to/LDE-cli-alias-claude/claude.sh' >> ~/.zshrc
 ```
 
-Alternatively, source `claude.sh` directly from a local checkout. Open a new shell or run `source ~/.zshrc` / `source ~/.bashrc` to load the functions.
+For bash, use `~/.bashrc` in place of `~/.zshrc`.
 
-Claude Code must be installed separately and available as `claude`. The default appended prompt file is `$HOME/.claude/fable-system-prompt.md`; create it before using the Fable shortcuts, or set `FABLE_SYSTEM_PROMPT_FILE` to another path. The path is quoted, so spaces are supported. Set `CLAUDE_BIN` before sourcing the file to use a custom executable path.
+### Installing with an AI agent
 
-## Fable shortcuts
+[`AGENTS.md`](AGENTS.md) contains step-by-step instructions for a coding agent (Claude Code,
+Codex, Cursor, etc.) to install `claude.sh` into your `~/.zshrc`. The agent defaults to the
+shared path above and asks for confirmation before downloading or editing anything.
 
-All Fable shortcuts use `--model fable`, append the configured prompt file with `--append-system-prompt-file`, disable prompt snapshots with `--system-prompt-snapshot off`, and default to `--permission-mode bypassPermissions`.
+## Update
 
-| Function | What it does |
-|---|---|
-| `fable [prompt]` | Start a new Fable session. |
-| `fablec [prompt]` | Continue the most recent session. |
-| `fabler [session-id]` | Resume a session or open the session picker. |
-| `fabley`, `fableyc`, `fableyr` | Short-name equivalents for fresh, continue, and resume. |
-| `fablew [prompt]` | Start in a worktree and tmux using `--worktree --tmux`. |
-| `fablebg [prompt]` | Start a background session using `--bg`. |
-| `fableagent <name> [prompt]` | Use a named Claude Code agent. |
-| `fableagents [args]` | Run the Claude Code `agents` command. |
-| `fableattach [args]` | Run the Claude Code `attach` command. |
-| `fablelogs [args]` | Run the Claude Code `logs` command. |
-| `fablestop [args]` | Run the Claude Code `stop` command. |
-| `fablesafe [prompt]` | Use plan permission mode instead of bypassing permissions. |
-| `fablerestricted [prompt]` | Use the default permission mode, which prompts according to Claude Code settings. |
-| `fablefrompr <PR> [prompt]` | Start from a pull request with `--from-pr`. |
-| `fableultrareview [prompt]` | Run `/ultrareview` with high effort. Define that slash command in Claude Code to use it. |
+Re-run the `curl` command above to overwrite the file with the latest version, then
+`source ~/.zshrc` or open a new shell.
 
-The default Fable mode bypasses permission prompts. Use `fablesafe` or `fablerestricted` when you want permission checks instead.
+## Uninstall
 
-## General Claude shortcuts
+Remove the `source` line from `~/.zshrc` and delete the file:
 
-| Function | What it does |
-|---|---|
-| `clsc` | Continue the most recent Claude Code session. |
-| `fablesc` | Continue the most recent session with the Fable profile. |
-| `clq "question"` | Run a non-interactive Claude Code prompt. |
-| `clfork [prompt]` | Fork the most recent session using the Fable profile. |
+```sh
+rm /Users/Shared/LDE/cli-aliases/claude.sh
+```
 
-These are shell functions rather than aliases, so arguments are forwarded without `eval` and configured executable/prompt paths containing spaces remain intact.
+## Verify
 
-## Update and uninstall
-
-Re-run the `curl` command to update `claude.sh`. To uninstall, remove the `source` line from the shell startup file and delete the installed `claude.sh`.
+```sh
+alias | grep -E '^(cl|fable)'
+cl --version
+alias fable        # shows the Fable flags
+clq "say ok"
+```
 
 ## License
 
